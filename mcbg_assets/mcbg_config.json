@@ -1,0 +1,31 @@
+{
+  "launcher_name": "MCBG CLIENT",
+  "launcher_version": "1.0.0",
+  "server": {
+    "name": "MCBG BATTLEGROUNDS",
+    "address": "mcbg.kr",
+    "port": 25565,
+    "max_players": 50
+  },
+  "game": {
+    "minecraft_version": "1.20.1",
+    "forge_version": "47.4.10",
+    "required_java_major": 17,
+    "default_min_ram_mb": 2048,
+    "default_max_ram_mb": 4096,
+    "auto_join": true,
+    "close_launcher_on_launch": true
+  },
+  "links": {
+    "discord_invite": "https://discord.gg/mcbg"
+  },
+  "ui": {
+    "season_title": "SEASON 1 : ERANGEL DROP",
+    "season_subtitle": "최후의 1인이 되어 치킨을 획득하라!",
+    "announcements": [
+      "[공지] MCBG 정식 오픈! 공식 디스코드에서 팀원을 모집하세요.",
+      "[패치] 총기 반동 밸런스 및 자기장 데미지 1.2차 조정 완료.",
+      "[안내] 최초 실행 시 필수 모드 자동 다운로드로 인해 1~2분 소요될 수 있습니다."
+    ]
+  }
+}

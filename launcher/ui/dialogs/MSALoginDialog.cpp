@@ -1,0 +1,379 @@
+﻿// SPDX-License-Identifier: GPL-3.0-only
+/*
+ *  Prism Launcher - Minecraft Launcher
+ *  Copyright (C) 2022 Sefa Eyeoglu <contact@scrumplex.net>
+ *
+ *  This program is free software: you can redistribute it and/or modify
+ *  it under the terms of the GNU General Public License as published by
+ *  the Free Software Foundation, version 3.
+ *
+ *  This program is distributed in the hope that it will be useful,
+ *  but WITHOUT ANY WARRANTY; without even the implied warranty of
+ *  MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ *  GNU General Public License for more details.
+ *
+ *  You should have received a copy of the GNU General Public License
+ *  along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ *
+ * This file incorporates work covered by the following copyright and
+ * permission notice:
+ *
+ *      Copyright 2013-2021 MultiMC Contributors
+ *
+ *      Licensed under the Apache License, Version 2.0 (the "License");
+ *      you may not use this file except in compliance with the License.
+ *      You may obtain a copy of the License at
+ *
+ *          http://www.apache.org/licenses/LICENSE-2.0
+ *
+ *      Unless required by applicable law or agreed to in writing, software
+ *      distributed under the License is distributed on an "AS IS" BASIS,
+ *      WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ *      See the License for the specific language governing permissions and
+ *      limitations under the License.
+ */
+
+#include "MSALoginDialog.h"
+#include "Application.h"
+#include "Handle.h"
+#include "settings/SettingsObject.h"
+
+#include "ui_MSALoginDialog.h"
+
+#include "DesktopServices.h"
+#include "minecraft/auth/AuthFlow.h"
+
+#include <QApplication>
+#include <QClipboard>
+#include <QColor>
+#include <QIcon>
+#include <QPainter>
+#include <QPixmap>
+#include <QSize>
+#include <QUrl>
+#include <QtWidgets/QPushButton>
+
+#include "qrencode.h"
+
+namespace {
+QString formatError(const QString& reason)
+{
+    QString formatted;
+    for (const auto& line : reason.split('\n')) {
+        if (!line.isEmpty()) {
+            formatted += "<font color='red'>" + line + "</font><br />";
+        } else {
+            formatted += "<br />";
+        }
+    }
+    return formatted;
+}
+}  // namespace
+
+MSALoginDialog::MSALoginDialog(QWidget* parent) : QDialog(parent), ui(new Ui::MSALoginDialog)
+{
+    ui->setupUi(this);
+
+    // MCBG_LOGIN_V2
+    setWindowTitle(QStringLiteral("MCBG Client | 로그인"));
+
+    ui->stackedWidget->hide();
+
+    connect(ui->deviceToggle, &QPushButton::toggled,
+            this, [this](bool visible) {
+        ui->stackedWidget->setVisible(visible);
+        ui->deviceToggle->setText(visible
+            ? QStringLiteral("QR 로그인 닫기")
+            : QStringLiteral("다른 방법으로 로그인 (QR 코드)"));
+        adjustSize();
+    });
+
+    const QString branding =
+        QApplication::applicationDirPath() +
+        "/mcbg_assets/branding/";
+
+    QPixmap customLogo(branding + "login_logo.png");
+    if (!customLogo.isNull()) {
+        ui->brand->setPixmap(customLogo.scaled(
+            300,100,Qt::KeepAspectRatio,
+            Qt::SmoothTransformation));
+    }
+
+    const QString background = branding + "login_bg.png";
+    if (!QPixmap(background).isNull()) {
+        // MCBG_CINEMATIC_V1
+        if (!customLogo.isNull()) ui->brand->setPixmap(customLogo.scaled(420,122,Qt::KeepAspectRatio,Qt::SmoothTransformation));
+        ui->brand->setFixedHeight(122);
+        ui->subtitle->hide();
+
+        ui->headline->setText(QStringLiteral(
+            "게임 시작 전 <span style='color:#B78317'>로그인</span>"));
+
+        ui->step1->setText(QStringLiteral(
+            "<span style='color:#C49429;font-size:28px;'>➤</span><br/>1. 버튼 클릭"));
+
+        ui->step2->setText(QStringLiteral(
+            "<span style='color:#C49429;font-size:28px;'>◎</span><br/>2. 로그인"));
+
+        ui->step3->setText(QStringLiteral(
+            "<span style='color:#C49429;font-size:28px;'>✓</span><br/>3. 완료"));
+        setStyleSheet(styleSheet() +
+            QStringLiteral(
+                "\nQDialog#MSALoginDialog {"
+                "border-image:url(\"%1\") 0 0 0 0 stretch stretch;"
+                "}").arg(background));
+    }
+
+    QPixmap microsoftIcon(24,24);
+    microsoftIcon.fill(Qt::transparent);
+    QPainter iconPainter(&microsoftIcon);
+    iconPainter.fillRect(0,0,11,11,QColor("#F25022"));
+    iconPainter.fillRect(13,0,11,11,QColor("#7FBA00"));
+    iconPainter.fillRect(0,13,11,11,QColor("#00A4EF"));
+    iconPainter.fillRect(13,13,11,11,QColor("#FFB900"));
+    iconPainter.end();
+
+    ui->loginButton->setIcon(QIcon(microsoftIcon));
+    ui->loginButton->setIconSize(QSize(24,24));
+
+    // make font monospace
+    QFont font;
+    font.setPixelSize(ui->code->fontInfo().pixelSize());
+    font.setFamily(APPLICATION->settings()->get("ConsoleFont").toString());
+    font.setStyleHint(QFont::Monospace);
+    font.setFixedPitch(true);
+    ui->code->setFont(font);
+
+    connect(ui->copyCode, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(ui->code->text()); });
+    connect(ui->loginButton, &QPushButton::clicked, this, [this] {
+        if (m_url.isValid()) {
+            if (!DesktopServices::openUrl(m_url)) {
+                QApplication::clipboard()->setText(m_url.toString());
+            }
+        }
+    });
+
+    ui->buttonBox->button(QDialogButtonBox::Cancel)->setText(QStringLiteral("취소"));
+    // MCBG_COMPACT_AUTH
+
+    ui->brand->hide();
+    ui->subtitle->hide();
+    ui->step1->hide();
+    ui->step2->hide();
+    ui->step3->hide();
+
+    ui->headline->setText(QStringLiteral("Microsoft 계정 연결"));
+    ui->description->setText(QStringLiteral(
+        "아래 버튼을 눌러 공식 Microsoft 페이지에서 로그인하세요."));
+
+    ui->mainLayout->setContentsMargins(16,16,16,16);
+    ui->cardLayout->setContentsMargins(20,20,20,20);
+
+    setMinimumSize(450,0);
+    resize(480,360);
+
+    setStyleSheet(R"(
+        QDialog#MSALoginDialog {
+            background:#181818;
+        }
+        QFrame#loginCard {
+            background:#242424;
+            border:1px solid #414141;
+            border-radius:12px;
+        }
+        QLabel {
+            color:#EEEEEE;
+            background:transparent;
+            font-family:"Malgun Gothic";
+            font-size:14px;
+        }
+        QLabel#headline {
+            font-size:23px;
+            font-weight:bold;
+        }
+        QPushButton {
+            background:#303030;
+            color:white;
+            border:1px solid #505050;
+            border-radius:7px;
+            padding:10px;
+        }
+        QPushButton#loginButton {
+            background:#1769DF;
+            border:1px solid #5699F7;
+            font-size:18px;
+            font-weight:bold;
+            min-height:44px;
+        }
+        QPushButton#loginButton:hover {
+            background:#2883F4;
+        }
+        QPushButton#deviceToggle {
+            background:transparent;
+            border:none;
+            color:#B2B2B2;
+        }
+    )");
+
+    adjustSize();
+}
+
+int MSALoginDialog::exec()
+{
+    // Setup the login task and start it
+    m_account = MinecraftAccount::createBlankMSA();
+    m_authflow_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::Login));
+    connect(m_authflow_task.get(), &Task::failed, this, &MSALoginDialog::onAuthFlowTaskFailed);
+    connect(m_authflow_task.get(), &Task::succeeded, this, &QDialog::accept);
+    connect(m_authflow_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
+    connect(m_authflow_task.get(), &Task::status, this, &MSALoginDialog::onAuthFlowStatus);
+    connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
+    connect(m_authflow_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
+    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+
+    m_devicecode_task.reset(new AuthFlow(m_account->accountData(), AuthFlow::Action::DeviceCode));
+    connect(m_devicecode_task.get(), &Task::failed, this, &MSALoginDialog::onDeviceCodeTaskFailed);
+    connect(m_devicecode_task.get(), &Task::succeeded, this, &QDialog::accept);
+    connect(m_devicecode_task.get(), &Task::aborted, this, &MSALoginDialog::reject);
+    connect(m_devicecode_task.get(), &Task::status, this, &MSALoginDialog::onDeviceFlowStatus);
+    connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowser, this, &MSALoginDialog::authorizeWithBrowser);
+    connect(m_devicecode_task.get(), &AuthFlow::authorizeWithBrowserWithExtra, this, &MSALoginDialog::authorizeWithBrowserWithExtra);
+    connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
+    QMetaObject::invokeMethod(m_authflow_task.get(), &Task::start, Qt::QueuedConnection);
+    QMetaObject::invokeMethod(m_devicecode_task.get(), &Task::start, Qt::QueuedConnection);
+
+    return QDialog::exec();
+}
+
+MSALoginDialog::~MSALoginDialog()
+{
+    delete ui;
+}
+
+void MSALoginDialog::onAuthFlowTaskFailed(QString reason)
+{
+    // Set message
+    m_authflow_task->disconnect();
+    ui->stackedWidget2->setCurrentIndex(0);
+    ui->status2->setText(formatError(reason));
+    ui->loadingLabel2->setText(m_authflow_task->getStatus());
+    disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+    if (m_devicecode_task->getState() == Task::State::Failed) {
+        disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
+        connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject,
+                Qt::UniqueConnection);
+    }
+}
+
+void MSALoginDialog::onDeviceCodeTaskFailed(QString reason)
+{
+    // Set message
+    m_devicecode_task->disconnect();
+    ui->stackedWidget->setCurrentIndex(0);
+    ui->status->setText(formatError(reason));
+    ui->loadingLabel->setText(m_devicecode_task->getStatus());
+    disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_devicecode_task.get(), &Task::abort);
+    if (m_authflow_task->getState() == Task::State::Failed) {
+        disconnect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, m_authflow_task.get(), &Task::abort);
+        connect(ui->buttonBox->button(QDialogButtonBox::Cancel), &QPushButton::clicked, this, &MSALoginDialog::reject,
+                Qt::UniqueConnection);
+    }
+}
+
+void MSALoginDialog::authorizeWithBrowser(const QUrl& url)
+{
+    ui->stackedWidget2->setCurrentIndex(1);
+    ui->stackedWidget2->adjustSize();
+    ui->stackedWidget2->updateGeometry();
+    this->adjustSize();
+    ui->loginButton->setToolTip(QString("<div style='width: 200px;'>%1</div>").arg(url.toString()));
+    m_url = url;
+}
+
+void paintQR(QPainter& painter, const QSize canvasSize, const QString& data, QColor fg)
+{
+    Handle<QRcode, QRcode_free> qr{ QRcode_encodeString(data.toUtf8().constData(), 0, QRecLevel::QR_ECLEVEL_M, QRencodeMode::QR_MODE_8,
+                                                        1) };
+    if (!qr) {
+        qWarning() << "Unable to encode" << data << "as QR code";
+        return;
+    }
+
+    painter.setPen(Qt::NoPen);
+    painter.setBrush(fg);
+
+    // Make sure the QR code fits in the canvas with some padding
+    const auto qrSize = qr->width;
+    const auto canvasWidth = canvasSize.width();
+    const auto canvasHeight = canvasSize.height();
+    const auto scale = 0.8 * std::min(canvasWidth / qrSize, canvasHeight / qrSize);
+
+    // Find an offset to center it in the canvas
+    const auto offsetX = (canvasWidth - qrSize * scale) / 2;
+    const auto offsetY = (canvasHeight - qrSize * scale) / 2;
+
+    for (int y = 0; y < qrSize; y++) {
+        for (int x = 0; x < qrSize; x++) {
+            auto shouldFillIn = qr->data[y * qrSize + x] & 1;
+            if (shouldFillIn) {
+                QRectF r(offsetX + x * scale, offsetY + y * scale, scale, scale);
+                painter.drawRects(&r, 1);
+            }
+        }
+    }
+}
+
+void MSALoginDialog::authorizeWithBrowserWithExtra(QString url, QString code, [[maybe_unused]] int expiresIn)
+{
+    ui->stackedWidget->setCurrentIndex(1);
+    ui->stackedWidget->adjustSize();
+    ui->stackedWidget->updateGeometry();
+    this->adjustSize();
+
+    const auto displayUrl = url;
+    if (url == "https://www.microsoft.com/link" && !code.isEmpty()) {
+        url += QString("?otc=%1").arg(code);
+    }
+    const auto linkString = QString("<a href=\"%1\">%2</a>").arg(url, displayUrl);
+    ui->code->setText(code);
+
+    auto size = QSize(150, 150);
+    QPixmap pixmap(size);
+    pixmap.fill(Qt::white);
+
+    QPainter painter(&pixmap);
+    paintQR(painter, size, url, Qt::black);
+
+    // Set the generated pixmap to the label
+    ui->qr->setPixmap(pixmap);
+
+    ui->qrMessage->setText(tr("Open %1 or scan the QR and enter the above code if needed.").arg(linkString));
+}
+
+void MSALoginDialog::onDeviceFlowStatus(QString status)
+{
+    ui->stackedWidget->setCurrentIndex(0);
+    ui->stackedWidget->adjustSize();
+    ui->stackedWidget->updateGeometry();
+    this->adjustSize();
+    ui->status->setText(status);
+}
+
+void MSALoginDialog::onAuthFlowStatus(QString status)
+{
+    ui->stackedWidget2->setCurrentIndex(0);
+    ui->stackedWidget2->adjustSize();
+    ui->stackedWidget2->updateGeometry();
+    this->adjustSize();
+    ui->status2->setText(status);
+}
+
+// Public interface
+MinecraftAccountPtr MSALoginDialog::newAccount(QWidget* parent)
+{
+    MSALoginDialog dlg(parent);
+    if (dlg.exec() == QDialog::Accepted) {
+        return dlg.m_account;
+    }
+    return nullptr;
+}

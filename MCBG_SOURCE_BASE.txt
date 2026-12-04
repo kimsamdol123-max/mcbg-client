@@ -1,0 +1,8 @@
+﻿MCBG SOURCE BASE
+9e44e925e7c8b16e2935de3e6878483afef8b032
+SUBMODULES
+ 908da3a305a0a8028d9602ab241b433652b3df69 cmake/vcpkg (2026.06.24-218-g908da3a305)
+ 3538933614059f0f44388a2b16f3db25ce42285b libraries/libnbtplusplus (3538933)
+SUBMODULE LOCAL CHANGES
+Entering 'cmake/vcpkg'
+Entering 'libraries/libnbtplusplus'
