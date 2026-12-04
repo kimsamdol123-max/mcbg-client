@@ -1,4 +1,5 @@
 #include "McbgBootstrapManager.h"
+#include "McbgOfficialAutoModpack.h"
 #include "McbgConfig.h"
 #include "McbgKeybindManager.h"
 #include "Application.h"
@@ -28,7 +29,7 @@ void McbgBootstrapManager::prepareAndLaunch(MinecraftAccountPtr account) {
         }
         emit progressUpdated(65, "AutoModpack 동기화 및 파일 무결성 검사 중...");
         if (!syncAutoModpackJar(instance->modsRoot())) {
-            emit finished(false, "AutoModpack JAR 파일이 누락되었습니다.");
+            emit finished(false, "AutoModpack 파일 검증 또는 설치에 실패했습니다.");
             return;
         }
         emit progressUpdated(80, "MCBG 기본 키 설정 적용 중...");
@@ -47,7 +48,10 @@ void McbgBootstrapManager::verifyAndRepairFiles() {
         emit finished(false, "복구할 인스턴스가 아직 없습니다. 먼저 게임 시작을 눌러주세요.");
         return;
     }
-    syncAutoModpackJar(inst->modsRoot());
+    if (!syncAutoModpackJar(inst->modsRoot())) {
+        emit finished(false, "AutoModpack validation or installation failed.");
+        return;
+    }
     emit progressUpdated(100, "필수 파일 검사 및 복구 완료");
     emit finished(true, QString());
 }
@@ -97,31 +101,8 @@ InstancePtr McbgBootstrapManager::ensureMcbgInstance(const QString& javaPath) {
 }
 
 bool McbgBootstrapManager::syncAutoModpackJar(const QString& modsDirPath) {
-    QDir sourceDir(APPLICATION->applicationDirPath() + "/mcbg_assets/automodpack");
-    QStringList jars = sourceDir.entryList(QStringList() << "*.jar", QDir::Files);
-    if (jars.isEmpty()) {
-        return false;
-    }
-    QDir targetDir(modsDirPath);
-    if (!targetDir.exists()) {
-        targetDir.mkpath(".");
-    }
-    const QString srcFile = sourceDir.absoluteFilePath(jars.first());
-    const QString dstFile = targetDir.absoluteFilePath(jars.first());
-
-    auto sha256 = [](const QString& path) -> QByteArray {
-        QFile f(path);
-        if (!f.open(QIODevice::ReadOnly)) return {};
-        QCryptographicHash h(QCryptographicHash::Sha256);
-        h.addData(&f);
-        return h.result();
-    };
-
-    if (!QFile::exists(dstFile) || sha256(srcFile) != sha256(dstFile)) {
-        QFile::remove(dstFile);
-        return QFile::copy(srcFile, dstFile);
-    }
-    return true;
+    return McbgOfficialAutoModpack::sync(
+        APPLICATION->applicationDirPath() + "/mcbg_assets/automodpack", modsDirPath);
 }
 
 void McbgBootstrapManager::launchIntoServer(InstancePtr instance, MinecraftAccountPtr account) {

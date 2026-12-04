@@ -14,10 +14,10 @@ MCBG Client is an independent fork of Prism Launcher.
 ## Build
 
 Open x64 Native Tools Command Prompt for VS 2022.
-Enter the extracted source directory and run BUILD_AUTO_V3.bat.
+Enter the extracted source directory and run BUILD_AUTO_V4.bat.
 
 If Qt is installed elsewhere, set CMAKE_PREFIX_PATH
-to your Qt installation before running BUILD_AUTO_V3.bat.
+to your Qt installation before running BUILD_AUTO_V4.bat.
 
 vcpkg commit: ed403b337098c6dab8fbdf4dfdba9ec89612eb27
 
@@ -39,3 +39,4 @@ Microsoft or Prism Launcher.
 
 This is a pre-release source snapshot.
 Build and packaging from a fresh GitHub clone were verified on Windows. Runtime authentication and game launch verification are pending.
+

@@ -1502,25 +1502,11 @@
             return;
         }
 
-        QDir src(assets + "/automodpack");
-        QDir dst(inst->modsRoot());
-
-        QStringList jars = src.entryList(
-            QStringList() << "*.jar",QDir::Files);
-
-        QStringList installed = dst.entryList(
-            QStringList() << "*automodpack*.jar",
-            QDir::Files);
-
-        if (installed.isEmpty()) {
-            if (jars.size() != 1 ||
-                !QFile::copy(
-                    src.filePath(jars.first()),
-                    dst.filePath(jars.first()))) {
-                QMessageBox::critical(this,"MCBG",
-                    QStringLiteral("AutoModpack 설치 실패"));
-                return;
-            }
+        // MCBG_OFFICIAL_AUTOMODPACK_V1
+        QString modError;
+        if (!McbgOfficialAutoModpack::sync(assets + "/automodpack", inst->modsRoot(), &modError)) {
+            QMessageBox::critical(this, "MCBG", modError);
+            return;
         }
 
         const QString options =

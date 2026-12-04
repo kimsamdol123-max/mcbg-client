@@ -71,6 +71,7 @@
 #include <QJsonObject>
 #include <QJsonArray>
 #include <QSaveFile>
+#include "../mcbg/McbgOfficialAutoModpack.h"
 #include <QFile>
 #include <QPixmap>
 #include <QTimer>
